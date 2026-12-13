@@ -5,13 +5,23 @@ export type CacheInfo = {
   ttlMs: number
 }
 
+/** Where the "Copy summary" button stands. */
+export type SummaryStep = 'idle' | 'writing' | 'copied' | 'failed'
+
 declare module 'claude-code' {
   interface PluginState {
     'cache-watch': {
+      /** Kept with the conversation, so a resumed session shows the row. */
       cache: CacheInfo | null
-      now: number
-      /** Context size at the last response, 0 when unknown. */
+      /** Context size at the last response, 0 when unknown. Kept. */
       tokens: number
+      /** Context size at this session's first response, 0 when unknown. Kept. */
+      start: number
+      /** True from the first prompt of an empty session until its first response. */
+      isNew: boolean
+      /** The time the row is drawn for. */
+      now: number
+      summary: SummaryStep
     }
   }
 }

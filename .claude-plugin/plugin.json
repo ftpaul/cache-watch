@@ -1,7 +1,7 @@
 {
   "name": "cache-watch",
-  "version": "0.1.0",
-  "description": "Shows when the prompt cache expires, and stops a message sent to a session idle for over an hour with a cheap summary to start fresh.",
+  "version": "0.2.0",
+  "description": "Shows how long your prompt cache lasts and how large your context is. It never stops a message.",
   "types": "./types/index.d.ts",
   "author": {
     "name": "ftpaul"
