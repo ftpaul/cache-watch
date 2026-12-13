@@ -4,7 +4,19 @@ A mod for Claude Code. It shows how long your prompt cache lasts and how large y
 
 ## What it does
 
-It shows one line above the message box:
+It shows one line above the message box.
+
+While the cache is warm, the line is gray:
+
+![Gray line above the message box: Cache: 42 min left, Context: 130K](assets/line-gray.svg)
+
+After the cache expires in a large session, the line is yellow and has a button:
+
+![Yellow line above the message box with a Copy summary button](assets/line-yellow.svg)
+
+The images are drawn from terminal output with sample numbers. The desktop app shows the same text in its own style.
+
+All the lines:
 
 | When | Line |
 |---|---|
@@ -12,12 +24,12 @@ It shows one line above the message box:
 | The cache expired | `Cache expired 2 h ago · Context: 130K` |
 | The cache expired, and the context is large | `Cache expired 2 h ago · Context: 215K, started at 101K. For a new task, a new session costs less.` |
 
-The last line is yellow. It shows only when both are true:
+The yellow line shows only when both are true:
 
 - The session was idle for 60 minutes or more.
 - The context is at least 100K tokens larger than at the first response of the session.
 
-It also has a **Copy summary** button. Press it to copy a summary of the session. Then start a new session and paste it.
+Press **Copy summary** to copy a summary of the session. Then start a new session and paste it.
 
 Resumed sessions show the line too. A session from before version 0.2.0 does not show the yellow line, because its start size is unknown.
 
