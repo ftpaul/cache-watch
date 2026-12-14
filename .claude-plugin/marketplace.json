@@ -1,5 +1,5 @@
 {
-  "name": "cache-watch",
+  "name": "stay-or-go",
   "owner": { "name": "ftpaul" },
-  "plugins": [{ "name": "cache-watch", "source": "./" }]
+  "plugins": [{ "name": "stay-or-go", "source": "./" }]
 }

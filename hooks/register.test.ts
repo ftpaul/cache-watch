@@ -57,7 +57,7 @@ async function step($: any, tokens: number, agentId?: string) {
 
 const mount = ($: any, surface = 'desktop', props = {}) =>
   $.ui.mount({
-    plugin: 'cache-watch',
+    plugin: 'stay-or-go',
     component: 'AbovePrompt',
     surface,
     props: {

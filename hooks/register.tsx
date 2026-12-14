@@ -12,12 +12,12 @@ const GROWTH_TOKENS = 100_000
 // `session.redact` refuses a text longer than this.
 const MAX_CHARS = 100_000
 
-const cache = atom({ plugin: 'cache-watch', key: 'cache' } as const, null)
-const tokens = atom({ plugin: 'cache-watch', key: 'tokens' } as const, 0)
-const start = atom({ plugin: 'cache-watch', key: 'start' } as const, 0)
-const newSession = atom({ plugin: 'cache-watch', key: 'newSession' } as const, '')
-const now = atom({ plugin: 'cache-watch', key: 'now' } as const, 0)
-const summary = atom({ plugin: 'cache-watch', key: 'summary' } as const, 'idle')
+const cache = atom({ plugin: 'stay-or-go', key: 'cache' } as const, null)
+const tokens = atom({ plugin: 'stay-or-go', key: 'tokens' } as const, 0)
+const start = atom({ plugin: 'stay-or-go', key: 'start' } as const, 0)
+const newSession = atom({ plugin: 'stay-or-go', key: 'newSession' } as const, '')
+const now = atom({ plugin: 'stay-or-go', key: 'now' } as const, 0)
+const summary = atom({ plugin: 'stay-or-go', key: 'summary' } as const, 'idle')
 
 const TTL_MS = { '5m': 5 * 60 * 1000, '1h': 60 * 60 * 1000 } as const
 
