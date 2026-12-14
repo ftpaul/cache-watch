@@ -5,7 +5,7 @@ const HOUR = 60 * MIN
 const NOW = 1_800_000_000_000
 const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'] as const
 
-type Setup = { rows?: unknown[]; isAnswered?: boolean; isCopied?: boolean; during?: () => unknown }
+type Setup = { id?: string; rows?: unknown[]; isAnswered?: boolean; isCopied?: boolean; during?: () => unknown }
 
 // Hooks here stand for the engine beneath the plugin.
 function engine(on: any, setup: Setup = {}) {
@@ -22,7 +22,9 @@ function engine(on: any, setup: Setup = {}) {
     calls.prompts.push(e.prompt)
     return { value: isAnswered ? { isAnswered, text: 'SUMMARY', usage: {} } : { isAnswered, reason: 'api-error' } }
   })
-  on('session.redact', (_: any, e: any) => ({ value: e.text.replace(/sk-[\w-]+/g, '[REDACTED]') }))
+  on('session.id', () => ({ value: setup.id ?? 'one' }))
+  // Like the real masking, this knows a whole key only, not a part of one.
+  on('session.redact', (_: any, e: any) => ({ value: e.text.replace(/sk-ant-\w{6,}/g, '[REDACTED]') }))
   // The first response's size, split the way the API reports it.
   on('turn.step', async function* (_: any, e: any) {
     const usage = { input_tokens: 1000, cache_read_input_tokens: 0, cache_creation_input_tokens: e.messageCount - 1000 }
@@ -232,6 +234,10 @@ test('a second prompt before the first response keeps the start size', async ($:
 for (const [kind, isCopied] of [
   ['task-notification', true],
   ['composer', false],
+  ['bridge', false],
+  ['sdk', false],
+  ['slack-ping', false],
+  ['auto-continuation', false],
 ] as const)
   test(`a ${kind} prompt during a summary ${isCopied ? 'keeps' : 'ends'} it`, async ($: any, on: any) => {
     const setup: Setup = {}
@@ -251,12 +257,50 @@ test('credentials are masked before the summary call', async ($: any, on: any) =
   await session($, 101_000, 215_000, 3 * HOUR)
   const command = 'x'.repeat(190) + ' sk-ant-secret123456'
   setup.rows = [
-    { role: 'user', text: 'key is sk-ant-abc', toolUses: [] },
+    { role: 'user', text: 'key is sk-ant-abcdef', toolUses: [] },
     { role: 'assistant', text: '', toolUses: [{ tool_use_id: '1', tool: 'Bash', input: { command } }] },
   ]
   const ui = await mount($)
   await ui.press({ key: 'copy-summary' })
   expect(calls.prompts[0]).toMatch(/REDACTED/)
   expect(calls.prompts[0].includes('sk-')).toBe(false)
+  await ui.unmount()
+})
+
+test('an automatic prompt brings the button back after a copy', async ($: any, on: any) => {
+  const setup: Setup = {}
+  engine(on, setup)
+  await session($, 101_000, 215_000, 3 * HOUR)
+  setup.rows = ROWS
+  const ui = await mount($)
+  await ui.press({ key: 'copy-summary' })
+  await $.prompt.submit({ text: 'x', wait: false, origin: { kind: 'task-notification' } })
+  expect((await ui.find({ key: 'copy-summary' })) !== undefined).toBe(true)
+  await ui.unmount()
+})
+
+test('a session resumed after an aborted first request records no start size', async ($: any, on: any) => {
+  const setup: Setup = {}
+  engine(on, setup)
+  await begin($)
+  await send($)
+  setup.id = 'two'
+  setup.rows = [{ role: 'assistant', text: 'old', toolUses: [] }]
+  await step($, 300_000)
+  await send($)
+  await step($, 300_000)
+  await measure($, 420_000, 3 * HOUR)
+  expect((await row($)).color).toBe(undefined)
+})
+
+test('a long transcript stays within the masking limit', async ($: any, on: any) => {
+  const setup: Setup = {}
+  const { calls } = engine(on, setup)
+  await session($, 101_000, 215_000, 3 * HOUR)
+  setup.rows = Array.from({ length: 400 }, () => ({ role: 'user', text: 'y'.repeat(2000), toolUses: [] }))
+  const ui = await mount($)
+  await ui.press({ key: 'copy-summary' })
+  const sent = calls.prompts[0]?.split('Under 300 words.\n\n')[1] ?? ''
+  expect(sent.length > 90_000 && sent.length <= 100_000).toBe(true)
   await ui.unmount()
 })

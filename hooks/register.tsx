@@ -8,13 +8,14 @@ const IDLE_MS = 60 * 60 * 1000
 // ...and only when the context grew this much since the session's first response.
 // Below it, a new session can cost more than it saves (it repeats some work).
 const GROWTH_TOKENS = 100_000
-// Most transcript characters sent to the summary model (about 30K tokens).
-const MAX_CHARS = 120_000
+// Most transcript characters sent to the summary model (about 25K tokens).
+// `session.redact` refuses a text longer than this.
+const MAX_CHARS = 100_000
 
 const cache = atom({ plugin: 'cache-watch', key: 'cache' } as const, null)
 const tokens = atom({ plugin: 'cache-watch', key: 'tokens' } as const, 0)
 const start = atom({ plugin: 'cache-watch', key: 'start' } as const, 0)
-const isNew = atom({ plugin: 'cache-watch', key: 'isNew' } as const, false)
+const newSession = atom({ plugin: 'cache-watch', key: 'newSession' } as const, '')
 const now = atom({ plugin: 'cache-watch', key: 'now' } as const, 0)
 const summary = atom({ plugin: 'cache-watch', key: 'summary' } as const, 'idle')
 
@@ -35,11 +36,12 @@ function duration(ms: number) {
 const thousands = (n: number) => `${Math.round(n / 1000)}K`
 
 // Prompts a person sends. Task notifications and other automatic ones are not here.
-const FROM_PERSON: readonly string[] = ['composer', 'bridge', 'sdk']
+const FROM_PERSON: readonly string[] = ['composer', 'bridge', 'sdk', 'slack-ping', 'auto-continuation']
 
-// Masks credentials before the text is cut, so a cut cannot hide one from the masking.
-const masked = async ($: EngineInterface, text: string, max: number) =>
-  (await $.session.redact(text.slice(0, 10_000))).slice(0, max)
+// A cut can leave part of a credential that the masking no longer knows. So a text
+// that is too long is masked before the cut. The rest is masked in one call later.
+const cut = async ($: EngineInterface, text: string, max: number) =>
+  text.length <= max ? text : (await $.session.redact(text.slice(0, 10_000))).slice(0, max)
 
 // Kept values come back from the transcript file, which anyone can edit.
 const isSize = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0
@@ -59,17 +61,17 @@ async function writeSummary($: EngineInterface): Promise<string | null> {
   const lines: string[] = []
   let size = 0
   for (const r of [...rows].reverse()) {
-    if (size >= MAX_CHARS) break
     const tools: string[] = []
     for (const u of r.toolUses) {
       const detail = u.input.file_path ?? u.input.command
-      tools.push(typeof detail === 'string' ? `${u.tool}: ${await masked($, detail, 200)}` : u.tool)
+      tools.push(typeof detail === 'string' ? `${u.tool}: ${await cut($, detail, 200)}` : u.tool)
     }
-    const text = await masked($, r.text, 2000)
+    const text = await cut($, r.text, 2000)
     if (!text && tools.length === 0) continue
     const line = `${r.role.toUpperCase()}: ${text}${tools.length ? ` [tools: ${tools.join('; ')}]` : ''}`
+    if (size + line.length + 1 > MAX_CHARS) break
     lines.unshift(line)
-    size += line.length
+    size += line.length + 1
   }
   if (lines.length === 0) return null
 
@@ -83,7 +85,7 @@ async function writeSummary($: EngineInterface): Promise<string | null> {
       'Summarize this Claude Code session so a fresh session can continue it. Sections: ' +
       'Goal; What was done (files, commits, PRs); Decisions the user made; Open work and next step; ' +
       'Key file paths. Under 300 words.\n\n' +
-      lines.join('\n'),
+      (await $.session.redact(lines.join('\n'))),
   })
   return reply.isAnswered && reply.text.trim() ? reply.text : null
 }
@@ -117,13 +119,19 @@ export const register: Register = on => {
   })
 
   on('prompt.submit', async ($, e, next) => {
-    if (FROM_PERSON.includes(e.origin.kind)) await update($, summary, () => 'idle')
-    // Only a session with no reply yet can tell its own start size. A second
-    // prompt before the first reply ends must not take that back.
-    if ((await read($, start)) === 0 && !(await read($, isNew))) {
-      const rows = await $.session.messages({ last: 50 })
-      const isEmpty = Array.isArray(rows) && !rows.some(r => r.role === 'assistant')
-      await update($, isNew, () => isEmpty)
+    // A person's prompt ends the offer. An automatic one makes a finished summary
+    // old, but leaves one that is being written.
+    const isPerson = FROM_PERSON.includes(e.origin.kind)
+    await update($, summary, was => (was === 'writing' && !isPerson ? was : 'idle'))
+    // Only a session with no reply yet can tell its own start size. The mark holds
+    // the session's id, so it cannot pass to a conversation resumed later.
+    if ((await read($, start)) === 0) {
+      const id = await $.session.id()
+      if ((await read($, newSession)) !== id) {
+        const rows = await $.session.messages({ last: 50 })
+        const isEmpty = Array.isArray(rows) && !rows.some(r => r.role === 'assistant')
+        await update($, newSession, () => (isEmpty ? id : ''))
+      }
     }
     return next(e)
   })
@@ -133,11 +141,11 @@ export const register: Register = on => {
   on('turn.step', async function* ($, e, next) {
     const result = yield* next(e)
     const u = result.usage
-    if (e.agentId === undefined && u && (await read($, isNew))) {
+    if (e.agentId === undefined && u && (await read($, newSession)) === (await $.session.id())) {
       const first = u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
       if (isSize(first)) {
         await update($, start, () => first, { lasts: 'transcript' })
-        await update($, isNew, () => false)
+        await update($, newSession, () => '')
       }
     }
     return result

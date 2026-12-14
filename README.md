@@ -43,7 +43,7 @@ This limit is an estimate from a small sample. The effect on subscription limits
 
 The line makes no model calls.
 
-The **Copy summary** button makes one call to Claude Haiku on your account. It sends up to about 120,000 characters of the session: messages, tool names, file paths and the start of commands. Claude Code masks the keys, tokens and passwords that it finds before the text goes out. This masking can miss some. The summary goes only to your clipboard.
+The **Copy summary** button makes one call to Claude Haiku on your account. It sends up to about 100,000 characters of the session: messages, tool names, file paths and the start of commands. Claude Code masks the keys, tokens and passwords that it finds before the text goes out. This masking can miss some. The summary goes only to your clipboard.
 
 The mod saves four numbers with the conversation: the cache expiry time, the cache lifetime, the context size and the start size.
 
