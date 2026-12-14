@@ -10,7 +10,7 @@ export type SummaryStep = 'idle' | 'writing' | 'copied' | 'failed'
 
 declare module 'claude-code' {
   interface PluginState {
-    'cache-watch': {
+    'stay-or-go': {
       /** Kept with the conversation, so a resumed session shows the row. */
       cache: CacheInfo | null
       /** Context size at the last response, 0 when unknown. Kept. */

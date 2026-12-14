@@ -1,7 +1,7 @@
 {
-  "name": "cache-watch",
+  "name": "stay-or-go",
   "version": "0.2.0",
-  "description": "Shows how long your prompt cache lasts and how large your context is. It never stops a message.",
+  "description": "Shows when your prompt cache expires, and when a new session is likely to cost less.",
   "types": "./types/index.d.ts",
   "author": {
     "name": "ftpaul"

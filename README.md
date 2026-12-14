@@ -1,6 +1,10 @@
-# cache-watch
+# stay-or-go
 
-A mod for Claude Code. It shows how long your prompt cache lasts and how large your context is. It never stops a message.
+**Continue this Claude Code session, or start a new one?**
+
+After a long break, your prompt cache expires. Your next message then writes the whole context again, which is expensive in a long session. This mod shows the time left on your cache, and tells you when a new session is likely to cost less. One button copies a summary to take with you.
+
+It never stops a message.
 
 ## What it does
 
@@ -31,7 +35,7 @@ The yellow line shows only when both are true:
 
 Press **Copy summary** to copy a summary of the session. Then start a new session and paste it.
 
-Resumed sessions show the line too. A session from before version 0.2.0 does not show the yellow line, because its start size is unknown.
+Resumed sessions show the line too. A session that started before you installed this mod does not show the yellow line, because its start size is unknown.
 
 ## Why 100K tokens
 
@@ -52,12 +56,12 @@ The mod saves four numbers with the conversation: the cache expiry time, the cac
 In a terminal session of Claude Code:
 
 ```
-/plugin install cache-watch --marketplace ftpaul/cache-watch
+/plugin install stay-or-go --marketplace ftpaul/stay-or-go
 ```
 
 Answer `y` to add the marketplace, then choose a scope.
 
-In the desktop app: click **+** next to the message box, then **Plugins**. Add the marketplace `ftpaul/cache-watch`, then add the plugin.
+In the desktop app: click **+** next to the message box, then **Plugins**. Add the marketplace `ftpaul/stay-or-go`, then add the plugin.
 
 ## Change the limits
 
