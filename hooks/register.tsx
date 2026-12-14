@@ -34,6 +34,13 @@ function duration(ms: number) {
 
 const thousands = (n: number) => `${Math.round(n / 1000)}K`
 
+// Prompts a person sends. Task notifications and other automatic ones are not here.
+const FROM_PERSON: readonly string[] = ['composer', 'bridge', 'sdk']
+
+// Masks credentials before the text is cut, so a cut cannot hide one from the masking.
+const masked = async ($: EngineInterface, text: string, max: number) =>
+  (await $.session.redact(text.slice(0, 10_000))).slice(0, max)
+
 // Kept values come back from the transcript file, which anyone can edit.
 const isSize = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0
 const isCache = (c: CacheInfo | null): c is CacheInfo => c !== null && isSize(c.expiresAt) && isSize(c.ttlMs)
@@ -53,11 +60,12 @@ async function writeSummary($: EngineInterface): Promise<string | null> {
   let size = 0
   for (const r of [...rows].reverse()) {
     if (size >= MAX_CHARS) break
-    const tools = r.toolUses.map(u => {
+    const tools: string[] = []
+    for (const u of r.toolUses) {
       const detail = u.input.file_path ?? u.input.command
-      return typeof detail === 'string' ? `${u.tool}: ${detail.slice(0, 200)}` : u.tool
-    })
-    const text = r.text.slice(0, 2000)
+      tools.push(typeof detail === 'string' ? `${u.tool}: ${await masked($, detail, 200)}` : u.tool)
+    }
+    const text = await masked($, r.text, 2000)
     if (!text && tools.length === 0) continue
     const line = `${r.role.toUpperCase()}: ${text}${tools.length ? ` [tools: ${tools.join('; ')}]` : ''}`
     lines.unshift(line)
@@ -109,14 +117,30 @@ export const register: Register = on => {
   })
 
   on('prompt.submit', async ($, e, next) => {
-    await update($, summary, () => 'idle')
-    // Only a session with no reply yet can tell its own start size.
-    if ((await read($, start)) === 0) {
+    if (FROM_PERSON.includes(e.origin.kind)) await update($, summary, () => 'idle')
+    // Only a session with no reply yet can tell its own start size. A second
+    // prompt before the first reply ends must not take that back.
+    if ((await read($, start)) === 0 && !(await read($, isNew))) {
       const rows = await $.session.messages({ last: 50 })
       const isEmpty = Array.isArray(rows) && !rows.some(r => r.role === 'assistant')
       await update($, isNew, () => isEmpty)
     }
     return next(e)
+  })
+
+  // The start size is what the first response was answered over. `session.measure`
+  // comes only after the whole turn, which can be much larger.
+  on('turn.step', async function* ($, e, next) {
+    const result = yield* next(e)
+    const u = result.usage
+    if (e.agentId === undefined && u && (await read($, isNew))) {
+      const first = u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
+      if (isSize(first)) {
+        await update($, start, () => first, { lasts: 'transcript' })
+        await update($, isNew, () => false)
+      }
+    }
+    return result
   })
 
   on('session.measure', { changed: 'promptCache' }, async ($, e, next) => {
@@ -134,10 +158,6 @@ export const register: Register = on => {
     // A resumed session has no figure before its first response: keep the saved one.
     if (isSize(used)) {
       await update($, tokens, () => used, { lasts: 'transcript' })
-      if (await read($, isNew)) {
-        await update($, start, () => used, { lasts: 'transcript' })
-        await update($, isNew, () => false)
-      }
     }
     return next(e)
   })

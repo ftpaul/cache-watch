@@ -17,7 +17,7 @@ declare module 'claude-code' {
       tokens: number
       /** Context size at this session's first response, 0 when unknown. Kept. */
       start: number
-      /** True from the first prompt of an empty session until its first response. */
+      /** True from the first prompt of an empty session until its first response ends. */
       isNew: boolean
       /** The time the row is drawn for. */
       now: number
