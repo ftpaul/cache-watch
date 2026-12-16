@@ -24,7 +24,7 @@ All the lines:
 
 | When | Line |
 |---|---|
-| Claude is working | `Working… numbers update when this turn ends · Context: 130K` |
+| Claude is working | `Working… · Cache: 59 min left · Context: 130K` |
 | Claude is working, first turn of the session | `Working…` |
 | The cache is warm | `Cache: 42 min left · Context: 130K` |
 | The cache expired | `Cache expired 2 h ago · Context: 130K` |

@@ -5,7 +5,7 @@ const HOUR = 60 * MIN
 const NOW = 1_800_000_000_000
 const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'] as const
 
-type Setup = { id?: string; rows?: unknown[]; isAnswered?: boolean; isCopied?: boolean; during?: () => unknown }
+type Setup = { id?: string; rows?: unknown[]; isAnswered?: boolean; isCopied?: boolean; during?: () => unknown; usage?: unknown }
 
 // Hooks here stand for the engine beneath the plugin.
 function engine(on: any, setup: Setup = {}) {
@@ -23,6 +23,7 @@ function engine(on: any, setup: Setup = {}) {
     return { value: isAnswered ? { isAnswered, text: 'SUMMARY', usage: {} } : { isAnswered, reason: 'api-error' } }
   })
   on('session.id', () => ({ value: setup.id ?? 'one' }))
+  on('session.usage', () => ({ value: setup.usage ?? { context: {} } }))
   // Like the real masking, this knows a whole key only, not a part of one.
   on('session.redact', (_: any, e: any) => ({ value: e.text.replace(/sk-ant-\w{6,}/g, '[REDACTED]') }))
   // The first response's size, split the way the API reports it.
@@ -160,17 +161,31 @@ test('while Claude works: no countdown, no warning, no button', async ($: any, o
   engine(on)
   await session($, 101_000, 215_000, 3 * HOUR)
   expect(await row($, 'desktop', { isWorking: true })).toEqual({
-    text: 'Working… numbers update when this turn ends · Context: 215K',
+    text: 'Working… · Context: 215K',
     color: undefined,
     hasButton: false,
   })
   expect((await row($, 'desktop', { hasSurvey: true })).text).toBe(undefined)
+  expect((await row($, 'desktop', { hasSurvey: true, isWorking: true })).text).toBe(undefined)
 })
 
 test('the first turn works before any number is known', async ($: any, on: any) => {
   engine(on)
   await begin($)
   expect((await row($, 'desktop', { isWorking: true })).text).toBe('Working…')
+})
+
+test('each request updates the numbers inside a turn', async ($: any, on: any) => {
+  const setup: Setup = {}
+  engine(on, setup)
+  await begin($)
+  await send($)
+  setup.usage = { context: { tokens: 266_000 }, promptCache: { isWarm: true, ttl: '1h', expiresAt: NOW + HOUR } }
+  await step($, 101_000)
+  expect((await row($, 'desktop', { isWorking: true })).text).toBe('Working… · Cache: 1 h left · Context: 266K')
+  setup.usage = { context: { tokens: 9_000 } }
+  await step($, 101_000, 'subagent')
+  expect((await row($, 'desktop', { isWorking: true })).text).toBe('Working… · Cache: 1 h left · Context: 266K')
 })
 
 test('a message is never stopped, and costs no model call', async ($: any, on: any) => {

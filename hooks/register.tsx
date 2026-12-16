@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, RenderSurface } from 'claude-code'
+import type { EngineInterface, Register, RenderSurface, SessionPromptCache } from 'claude-code'
 
 import type { CacheInfo, SummaryStep } from '../types'
 
@@ -46,6 +46,16 @@ const cut = async ($: EngineInterface, text: string, max: number) =>
 // Kept values come back from the transcript file, which anyone can edit.
 const isSize = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0
 const isCache = (c: CacheInfo | null): c is CacheInfo => c !== null && isSize(c.expiresAt) && isSize(c.ttlMs)
+
+async function keep($: EngineInterface, used: number | undefined, pc: SessionPromptCache | undefined) {
+  // A resumed session has no figure before its first response: keep the saved one.
+  if (isSize(used)) await update($, tokens, () => used, { lasts: 'transcript' })
+  if (pc?.expiresAt !== undefined) {
+    const info: CacheInfo = { expiresAt: pc.expiresAt, ttlMs: TTL_MS[pc.ttl] }
+    await update($, cache, () => info, { lasts: 'transcript' })
+    await refresh($)
+  }
+}
 
 let tick: { cancel: () => void } | undefined
 
@@ -148,25 +158,16 @@ export const register: Register = on => {
         await update($, newSession, () => '')
       }
     }
+    if (e.agentId === undefined) {
+      const { context, promptCache } = await $.session.usage()
+      await keep($, context.tokens, promptCache)
+    }
     return result
   })
 
-  on('session.measure', { changed: 'promptCache' }, async ($, e, next) => {
-    const pc = e.promptCache
-    if (pc?.expiresAt !== undefined) {
-      const info: CacheInfo = { expiresAt: pc.expiresAt, ttlMs: TTL_MS[pc.ttl] }
-      await update($, cache, () => info, { lasts: 'transcript' })
-      await refresh($)
-    }
-    return next(e)
-  })
-
-  on('session.measure', { changed: 'context' }, async ($, e, next) => {
-    const used = e.context.tokens
-    // A resumed session has no figure before its first response: keep the saved one.
-    if (isSize(used)) {
-      await update($, tokens, () => used, { lasts: 'transcript' })
-    }
+  // A turn can end without a response, and the figures still move.
+  on('session.measure', async ($, e, next) => {
+    await keep($, e.context.tokens, e.promptCache)
     return next(e)
   })
 
@@ -184,9 +185,10 @@ export const register: Register = on => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const join = (...parts: string[]) => parts.filter(Boolean).join(' · ')
 
-    // The cache time is known only at the end of a turn, so no countdown here.
     if (e.props.isWorking) {
-      return <Text dimColor>{size ? join('Working… numbers update when this turn ends', size) : 'Working…'}</Text>
+      // Until the first response, a long-idle session still holds the old, expired time.
+      const warm = hasCache && info.expiresAt > t ? `Cache: ${duration(info.expiresAt - t)} left` : ''
+      return <Text dimColor>{join('Working…', warm, size)}</Text>
     }
 
     if (!hasCache) return <Text dimColor>{size}</Text>
