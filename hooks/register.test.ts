@@ -74,7 +74,7 @@ const mount = ($: any, surface = 'desktop', props = {}) =>
 
 async function row($: any, surface?: string, props?: object) {
   const ui = await mount($, surface, props)
-  const text = await ui.find({ type: 'Text', text: /Cache|Context/ })
+  const text = await ui.find({ type: 'Text', text: /Cache|Context|Working/ })
   const button = await ui.find({ key: 'copy-summary' })
   await ui.unmount()
   return { text: text?.text, color: text?.props?.color, hasButton: button !== undefined }
@@ -156,11 +156,21 @@ test('only the size is known', async ($: any, on: any) => {
   expect((await row($)).text).toBe('Context: 130K')
 })
 
-test('no row while Claude works or a survey shows', async ($: any, on: any) => {
+test('while Claude works: no countdown, no warning, no button', async ($: any, on: any) => {
   engine(on)
   await session($, 101_000, 215_000, 3 * HOUR)
-  expect((await row($, 'desktop', { isWorking: true })).text).toBe(undefined)
+  expect(await row($, 'desktop', { isWorking: true })).toEqual({
+    text: 'Working… numbers update when this turn ends · Context: 215K',
+    color: undefined,
+    hasButton: false,
+  })
   expect((await row($, 'desktop', { hasSurvey: true })).text).toBe(undefined)
+})
+
+test('the first turn works before any number is known', async ($: any, on: any) => {
+  engine(on)
+  await begin($)
+  expect((await row($, 'desktop', { isWorking: true })).text).toBe('Working…')
 })
 
 test('a message is never stopped, and costs no model call', async ($: any, on: any) => {

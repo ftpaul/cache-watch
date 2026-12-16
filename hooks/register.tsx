@@ -179,10 +179,15 @@ export const register: Register = on => {
 
     const hasCache = isCache(info) && t > 0
     const size = isSize(used) ? `Context: ${thousands(used)}` : ''
-    if (e.props.hasSurvey || e.props.isWorking || (!hasCache && !size)) return next(e)
+    if (e.props.hasSurvey || (!e.props.isWorking && !hasCache && !size)) return next(e)
 
     const { Box, Button, Text } = $.ui.resolve(e)
     const join = (...parts: string[]) => parts.filter(Boolean).join(' · ')
+
+    // The cache time is known only at the end of a turn, so no countdown here.
+    if (e.props.isWorking) {
+      return <Text dimColor>{size ? join('Working… numbers update when this turn ends', size) : 'Working…'}</Text>
+    }
 
     if (!hasCache) return <Text dimColor>{size}</Text>
 
