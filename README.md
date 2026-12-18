@@ -4,7 +4,7 @@
 
 After a long break, your prompt cache expires. Your next message then writes the whole context again, which is expensive in a long session. This mod shows the time left on your cache, and tells you when a new session is likely to cost less. One button copies a summary to take with you.
 
-It never stops a message.
+It never stops a message. It nudges you to make the right decision.
 
 ## What it does
 
