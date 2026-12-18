@@ -6,6 +6,10 @@ After a long break, your prompt cache expires. Your next message then writes the
 
 It never stops a message. It nudges you to make the right decision.
 
+![stay-or-go: the line turns yellow after the cache expires](assets/stay-or-go.gif)
+
+[Watch the full-quality video](assets/stay-or-go.mp4)
+
 ## What it does
 
 It shows one line above the message box.
